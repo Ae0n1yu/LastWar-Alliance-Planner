@@ -1,19 +1,19 @@
-﻿# LastWar 同盟 THP 自动识别版
+﻿# Last War Alliance Planner · 同盟作战室
 
 ## 同盟作战室 · 离线排班与地图
 
-右上角可切换 **中文 / Tiếng Việt / English**。浏览器会记住语言。地图、出勤和复制的名单会随语言切换，成员昵称、UID 和排班不会改变。更新前请先备份，覆盖原位置的 HTML 后用同一个浏览器打开。
+右上角可切换 **中文 / Tiếng Việt / English**。浏览器会记住语言。地图、出勤和复制的名单会随语言切换，成员昵称、UID 和排班不会改变。旧版升级请先在原路径打开 LW_R4.html 并导出 JSON，再在 AlliancePlanner.html 中选择「恢复」。浏览器可能按文件路径隔离数据。
 
-**Tiếng Việt** — Mở LW_R4.html trong Edge hoặc Chrome, chọn Tiếng Việt ở góc trên bên phải rồi nhấn **Nhập Excel**. Tên người chơi được giữ nguyên.
+**Tiếng Việt** — Mở AlliancePlanner.html trong Edge hoặc Chrome, chọn Tiếng Việt ở góc trên bên phải rồi nhấn **Nhập Excel**. Tên người chơi được giữ nguyên.
 
-**English** — Open LW_R4.html in Edge or Chrome, select English at the top right and click **Import Excel**. Player names stay unchanged.
+**English** — Open AlliancePlanner.html in Edge or Chrome, select English at the top right and click **Import Excel**. Player names stay unchanged.
 
-下载仓库 ZIP 并解压，用新版 Edge 或 Chrome 打开 [LW_R4.html](./LW_R4.html)。无需服务器或联网。先点「试用 100 人」可在独立示例中演练，退出示例会回到正式数据。
+下载仓库 ZIP 并解压，用新版 Edge 或 Chrome 打开 [AlliancePlanner.html](./AlliancePlanner.html)。无需服务器或联网。先点「试用 100 人」可在独立示例中演练，退出示例会回到正式数据。
 
 1. 运行下方导出工具，点击页面右上角「导入 Excel」，选择 exports 下生成的原始 .xlsx。按文本保留 UID，同一 UID 取最高 THP。不要用 Excel 把 UID 转成数字。未缓存的 THP 显示为「未缓存」，排序按 0 处理。
 2. 在「报名名单」为沙漠和峡谷分别选 A、B、均可或未报名。新成员默认未报名。可按昵称或 UID 批量粘贴，每行一人。勾选核心成员后到「联合排班」选择规则，点击「一键排班」。
 3. 检查四队席位与覆盖人数。每队最多 20 正选和 10 候补，按顺序排列，可用箭头调整，同一战场不重复入队。重新排班会重置本轮出勤及地图，请先备份。
-4. 在「地图部署」切换队伍，点「自动布防」生成起始分配，或先选据点再点击成员，也可以拖放。再点已选成员可撤回。每人每场一个目标，候补也可提前安排。复制部署时会附上 THP，M 表示百万。自动布防按预设顺序轮流分配，包含后续开放的目标，需指挥确认。
+4. 在「地图部署」切换队伍，选择阵营和阶段，点「应用推荐」生成该阶段分配，或先选据点再点击成员，也可以拖放。再点已选成员可撤回。每人每场一个目标，候补也可提前安排。复制部署时会附上 THP，M 表示百万。切换阶段只改变预览和当前显示的部署，不会自动覆盖其他方案。
 5. 两场结束后逐队核对「出勤记录」。默认正常出战，候补未上场要改为「到场未上」。无故缺席跳过下次本可入选的一场，未报名不消耗停赛。结算后保留最近四轮历史、核心标记和待执行停赛，清空本轮报名与部署。
 
 ### 轮换规则
@@ -27,6 +27,17 @@
 
 示例假设 100 人两场均可，其中前 20 人标为核心。覆盖人数包含候补，实际覆盖取决于报名时间和停赛情况。
 
+### 分阶段部署和峡谷双阵营
+
+- **沙漠风暴**按 0–10、10–20 和 20–30 分钟拆分。开局优先两座炼油厂，中段争核井和增益点，末段根据比分调整。
+- **峡谷风暴**按开局、第一批和最后一批解锁拆分。守方 Rulebringers 以能源塔和数据中心为基础，攻方 Dawnbreakers 可按友盟约定选择左路或右路。左右路是战术分工，与报名 A/B 队无关。展开「查看全阶段攻略」可对照双方打法。
+- 数字表示推荐的正选人数 + 候补人数。每个阶段以 20 名正选为基准，人数变化时按各据点权重分配整数席位。正选和候补各自按 THP 从高到低排队，先给各目标分配领队，再依次补人。候补作为接替力量，不计作同时在场的正选。出勤标为到场未上、缺席、请假的成员不参与自动推荐。
+- 推荐是可调整的战术预案。点击「应用推荐」只替换当前方案，手动调动后可复制当前阶段的部署。切换阶段或阵营时可分别保存；调整出勤后需重新应用。旧备份中的部署保留在开局页，峡谷默认放在守方。重新排班或结算会清空本轮方案。
+
+**English** — Choose a phase and, in Canyon Storm, your faction and lane. Suggested counts show starters + reserves. Apply the recommendation to the active plan only. Expand the guide for both sides.
+
+**Tiếng Việt** — Chọn giai đoạn và phe ở Bão Hẻm Núi. Số đề xuất gồm đội chính + dự bị. Chỉ áp dụng cho phương án hiện tại. Mở hướng dẫn để xem chiến thuật của cả hai phe.
+
 ### 地图与数据
 
 据点位置及解锁阶段参考 Alliance Ops 的 [沙漠风暴常规地图](https://alliance-ops.com/zh/desert-storm) 和 [峡谷风暴地图](https://alliance-ops.com/zh/canyon-storm#building-virus_lab)。页面用内嵌 SVG 和按钮绘制示意图，虚线不代表实际行军路线。作战安排只供线下协调。
@@ -38,7 +49,7 @@
 1. 在 64 位 Windows 上将 ZIP 完整解压到有写入权限的文件夹。无需 UID.txt，单独复制 EXE 也可使用。需要 .NET Framework 4.5 或更高版本，无需安装 Excel、Python 或 Node.js。
 2. 登录要统计的游戏角色。换人或换同盟时无需改配置，建议重启客户端后再登录，避免上个角色的缓存残留。
 3. 只启动一个 Last War PC 客户端，进入「同盟 → 成员」。等名单加载完毕，保持页面打开。
-4. 双击 LastWarTHP_Auto.exe，等待窗口显示名单人数、匹配人数和保存路径，按回车退出。
+4. 双击 AllianceRosterExporter.exe，等待窗口显示名单人数、匹配人数和保存路径，按回车退出。
 5. 打开同目录下 exports 文件夹，查看按本机时间命名的 THP_年月日_时分秒_毫秒.xlsx。每次运行生成新文件。请先核对游戏显示的总人数及自己的昵称。
 
 ## 读数来源与规则
@@ -62,13 +73,13 @@
 
 在解压目录打开 PowerShell 后运行
 
-    .\LastWarTHP_Auto.exe --no-pause
+    .\AllianceRosterExporter.exe --no-pause
 
 退出码 0 表示已识别名单内人人有 THP，2 表示已导出但部分未缓存，1 表示失败。即使返回 0，也请对照游戏人数核实是否完整。
 
-附带 LastWarTHP_Auto.cs 源码。需要自行编译时，在装有 .NET Framework 4.x C# 编译器的电脑上，从解压目录运行以下 PowerShell 命令。普通使用无需编译。
+附带 AllianceRosterExporter.cs 源码。需要自行编译时，在装有 .NET Framework 4.x C# 编译器的电脑上，从解压目录运行以下 PowerShell 命令。普通使用无需编译。
 
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /optimize+ /r:System.IO.Compression.dll /out:LastWarTHP-local.exe LastWarTHP_Auto.cs
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /optimize+ /r:System.IO.Compression.dll /out:AllianceRosterExporter-local.exe AllianceRosterExporter.cs
 
 本版本在 2026-12-17 的 PC 客户端上验证，读取 98 个不同 UID，98 人均匹配到 THP。此结果仅对应当次缓存。
 
