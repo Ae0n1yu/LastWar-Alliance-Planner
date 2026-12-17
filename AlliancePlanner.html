@@ -21,6 +21,12 @@ html:not([lang="zh-CN"]) .site{line-height:1.35}
 .brief{padding:14px 16px;margin:0 0 14px;border:1px solid #36535d;border-radius:12px;background:linear-gradient(100deg,#192e35,#16232b)}
 .brief p{margin:9px 0;color:#d9ebed}.brief button{padding:5px 10px;font-size:13px}.picks{gap:6px;margin-bottom:6px}
 .brief summary{cursor:pointer;color:var(--mint);font-weight:bold}.brief details{margin-top:8px}.brief h3{color:var(--gold);margin-top:12px}.brief select{max-width:100%}
+.audit{padding:12px;background:#10202a;border:1px solid #344953;border-radius:10px;margin-top:12px}
+.audit p{margin-top:8px}.audit button{font-size:13px}
+tr.risk,.person.risk{background:#45232c;box-shadow:inset 4px 0 #ff8792}
+tr.risk:hover,.person.risk:hover{background:#5a2d37}
+.riskTag{color:#ffadb5;font-size:12px;font-weight:700}
+.risk small{color:#f8d1d5}small.mismatch,.risk small.mismatch{color:#ffbe75;font-weight:700}
 </style>
 <main>
 <header class="space"><div class="row"><svg width="44" height="46" viewBox="0 0 44 46"><path fill="#76e5bd" d="M22 1 42 11V32L22 45 2 32V11Z"/><path fill="#13282f" d="M22 7 36 30 22 24 8 30ZM22 28 31 32 22 38 13 32Z"/></svg><div><div class="badge">LAST WAR &nbsp; / &nbsp; R4</div><h1>同盟作战室</h1></div></div>
@@ -219,7 +225,7 @@ const btn=(text,action,on=false)=>'<button class="'+(on?'on':'')+'" onclick="'+a
 const opts=(arr,n)=>arr.map((x,i)=>'<option value="'+i+'" '+(n===i?'selected':'')+'>'+esc(x)+'</option>').join('')
 function render(){save();$('trial').textContent=testing?tr("退出示例"):tr("试用 100 人");$('nav').innerHTML=[tr("报名名单"),tr("联合排班"),tr("地图部署"),tr("出勤记录")].map((x,i)=>btn('0'+(i+1)+'　'+x,'page='+i+';render()',page===i)).join('')+'<span class=push>'+(testing?('<strong>' + tr("示例模式　") + '</strong>'):'')+tr("第 ")+s.week+(tr(" 轮　") + '<b>')+s.people.length+(tr(" 人") + '</b></span>')
 $('view').innerHTML=(s.dirty?('<div class="stripe row space">' + tr("报名或规则已修改，当前部署仍对应原排班。"))+btn(tr("重新排班"),'schedule()')+'</div>':'')+[registration,teams,mapPage,attendance][page]()}
-function demo(){if(testing){testing=false;s=original}else{original=s;testing=true;s=fresh();s.people=Array.from({length:100},(_,i)=>({id:'D'+i,name:[tr("苍鹰"),tr("赤狐"),tr("山猫"),tr("白鲸"),tr("夜枭")][i%5]+' '+String(i+1).padStart(2,'0'),thp:200000000-i*1136817,reg:[3,3],core:i<20,ban:false}));schedule(true);auto(true)}q=spot=0;page=2;search='';render()}
+function demo(){if(testing){testing=false;s=original}else{original=s;testing=true;s=fresh();s.people=Array.from({length:100},(_,i)=>({id:'D'+i,name:[tr("苍鹰"),tr("赤狐"),tr("山猫"),tr("白鲸"),tr("夜枭")][i%5]+' '+String(i+1).padStart(2,'0'),thp:200000000-i*1136817,reg:[3,3],core:i<20,ban:false}));s.people[0].prior=[{week:0,team:1}];s.people[5].prior=[{week:0,team:2},{week:-1,team:3}];schedule(true);auto(true)}q=spot=0;page=2;search='';render()}
 // Read ZIP central directory and inflate only worksheet and string table. No remote libraries.
 async function excel(file){
 if(file.size>16000000)throw Error(tr("文件过大"))
@@ -239,22 +245,112 @@ let rows=all(await xml('xl/worksheets/sheet1.xml'),'row').map(r=>{let row={};all
 let index=rows.findIndex(r=>Object.values(r).some(x=>/UID/i.test(x))&&Object.values(r).some(x=>/THP/i.test(x)))
 if(index<0)throw Error(tr("缺少昵称、UID 或 THP 表头"))
 let h=rows[index],col=re=>Object.keys(h).find(k=>re.test(h[k])),idCol=col(/UID/i),nameCol=col(/昵称|玩家名称|名字|^name$|^tên$/i),powerCol=col(/^THP/i),result=new Map()
+const periods=[col(/^沙漠报名$/),col(/^峡谷报名$/)],groups=[col(/^沙漠编队$/),col(/^峡谷编队$/)]
 for(let row of rows.slice(index+1)){let id=String(row[idCol]||'').trim(),name=String(row[nameCol]||'').trim(),thp=Number(String(row[powerCol]||'').replace(/,/g,''))
 if(!id&&!name)continue
 if(!/^\d{10,20}$/.test(id)||!name||!Number.isSafeInteger(thp)||thp<0)throw Error(tr("名单含无效 UID、昵称或 THP，请使用原始导出表"))
-if(!result.has(id)||result.get(id).thp<thp)result.set(id,{id,name,thp})}
+if(!result.has(id)||result.get(id).thp<thp)result.set(id,{id,name,thp,
+  source:periods.map(c=>['-','A','B','AB'].includes(row[c])?row[c]:'?'),
+  slots:groups.map(c=>/^(?:[AB][12]|-)$/.test(row[c])?row[c]:'?')})}
 if(!result.size||result.size>500)throw Error(tr("未找到有效同盟名单"))
 return [...result.values()].sort((a,b)=>b.thp-a.thp)}
 $('xlsx').onchange=async e=>{try{let people=await excel(e.target.files[0]);let old=testing?original:s
-if(old.people.length&&!confirm(tr("导入 ")+people.length+tr(" 人，按 UID 保留报名和历史，清空当前排班与部署。请先备份。继续？")))return
-testing=false;s={...fresh(),week:old.week,history:old.history,mode:old.mode,people:people.map(p=>({reg:[0,0],core:false,ban:false,...old.people.find(o=>o.id===p.id),...p}))}
+const withTimes=people.some(p=>p.source.some(t=>t!=='?'))
+let overwrite=withTimes
+if(old.people.length){
+  if(!confirm(word('更新名单将清空本轮排班、地图和未结算出勤，保留已结算历史、核心及停赛。请先备份。继续？','Cập nhật sẽ xóa đội hình, bản đồ và điểm danh chưa chốt. Giữ lịch sử, nòng cốt và cấm đấu. Tiếp tục?','Updating clears current teams, deployments and unfinalized attendance. History, core and suspensions remain. Back up first. Continue?')))return
+  if(withTimes&&old.people.some(p=>p.reg.some(Boolean)))overwrite=confirm(word('是否使用 Excel 中的报名时段更新报名？未知项保留手动设置。取消则只更新名单及编队参考。','Cập nhật đăng ký từ Excel? Giữ mục chưa rõ. Hủy để giữ đăng ký thủ công.','Apply Excel sign-ups? Unknown entries retain previous choices. Cancel to keep manual sign-ups.'))
+}
+testing=false;s={...fresh(),week:old.week,history:old.history,mode:old.mode,people:people.map(p=>{
+  let prev=old.people.find(o=>o.id===p.id)
+  let reg=p.source.map((v,i)=>overwrite&&v!=='?'?['-','A','B','AB'].indexOf(v):prev?.reg[i]||0)
+  return {core:false,ban:false,...prev,...p,reg}
+})}
 search='';filter=page=0;render();say(tr("已导入 ")+people.length+tr(" 人，请确认报名范围"))}catch(err){alert(err.message)}finally{e.target.value=''}}
 
 function dirty(){s.dirty=s.teams.some(a=>a.length>0);render()}
-function registration(){return ('<div class=card><div class="row space"><h2>' + tr("报名名单") + '</h2><div class=row>')+btn(tr("批量粘贴"),'pasteList()')+btn(tr("全员两场均可"),'regAll(3)')+btn(tr("清空报名"),'regAll(0)')+btn((tr("一键排班") + ' →'),'schedule()',true)+('</div></div><div class=bar><input id=search placeholder="' + tr("搜索昵称或 UID") + '" value="')+esc(search)+'" oninput="search=this.value;refreshRows()"><select onchange="filter=+this.value;refreshRows()">'+opts([tr("全部成员"),tr("已报名沙漠"),tr("已报名峡谷"),tr("两场均未报"),tr("停赛待执行")],filter)+('</select><small>' + tr("按 THP 降序 · 均可表示同场 A / B 二选一") + '</small></div><div class=scroll><table><thead><tr><th>#</th><th>' + tr("昵称") + ' / UID</th><th>THP</th><th>' + tr("沙漠风暴") + '</th><th>' + tr("峡谷风暴") + '</th><th>' + tr("核心") + '</th><th>' + tr("停赛一次") + '</th><th>' + tr("近四轮出战") + '</th></tr></thead><tbody id=body>')+regRows()+'</tbody></table></div></div>'}
+// Sign-ups and assignments are independent. Only confirmed attendance records count.
+function incidents(p){
+  let list=[]
+  for(const h of s.history.slice(0,4))for(const g of h.games)
+    if(String(g.id)===p.id&&g.state===2)list.push(tr("第 ")+h.week+word(' 轮','', '')+' · '+labels[g.team])
+  for(const item of p.prior||[]){
+    let ago=s.week-item.week
+    if(ago>=1&&ago<=4)list.push(word('前 '+ago+' 轮',ago+' vòng trước',ago+' rounds ago')+' · '+labels[item.team])
+  }
+  return list
+}
+function flagged(p){return p.reg.some(Boolean)&&incidents(p).length>0}
+function flag(p,full=false){
+  const list=incidents(p)
+  if(!list.length)return ''
+  return '<div class="riskTag" title="'+esc(list.join(' / '))+'">⚑ '+tr('无故缺席')+' × '+list.length+'</div>'+(full?'<small>'+esc(list.join(' / '))+'</small>':'')
+}
+function conflict(p,f){
+  const g=p.slots?.[f]
+  return g&&g!=='?'&&g!=='-'&&p.source?.[f]!=='?'&&!(p.reg[f]&(g[0]==='A'?1:2))
+}
+function cacheLine(p,f){
+  let slot=p.slots?.[f],signup=p.source?.[f]
+  if(!slot&&!signup)return ''
+  let title=slot==='?'?word('编队未知','Chưa rõ đội','Lineup unknown'):slot==='-'?word('无编队记录','Chưa có đội','No lineup record'):slot[0]+' · '+roles[Number(slot[1])-1]
+  if(signup==='?')title=word('时段未知','Chưa rõ giờ','Time unknown')+' · '+title
+  return '<br><small class="'+(conflict(p,f)?'mismatch':'')+'">'+(conflict(p,f)?'≠ ':'')+esc(title)+'</small>'
+}
+function setFilter(n){filter=filter===n?0:n;search='';render()}
+function useLineups(){
+  const selected=labels.map((label,i)=>{
+    const f=Math.floor(i/2),g=i%2?'B':'A'
+    const members=state=>s.people.filter(p=>p.slots?.[f]===g+state).map(p=>p.id)
+    const main=members(1),subs=members(2)
+    if(main.length>20||subs.length>10||(main.length<20&&subs.length))return []
+    return main.concat(subs)
+  })
+  if(!selected.some(a=>a.length))return alert(word('未找到可用的游戏编队','Không có đội hình phù hợp','No usable game lineups'))
+  const summary=selected.map((a,i)=>labels[i]+' · '+a.length).join(' / ')
+  if(!confirm(summary+'\n'+word('按缓存原样载入，不重新执行选拔或停赛。无编队或席位不完整的队伍留空。将重置本轮部署与出勤，请核对后再结算。','Dùng đội hình trong game, không xét cấm đấu. Đội thiếu dữ liệu để trống. Đặt lại bố trí và điểm danh. Tiếp tục?','Use cached teams without applying suspensions. Missing or inconsistent teams stay empty. Reset deployment and attendance?')))return
+  s.teams=selected;s.dirty=false;s.paused=[];s.att=[{},{},{},{}];s.posts=[{},{},{},{}];s.plans={};s.stage=[0,0,0,0]
+  page=1;q=selected.findIndex(a=>a.length);spot=0;render()
+}
+function audit(){
+  const count=s.people.filter(flagged).length
+  const unknown=s.people.filter(p=>p.source?.includes('?')).length
+  const diff=s.people.filter(p=>[0,1].some(i=>conflict(p,i))).length
+  return '<div class="audit"><div class=row><b>'+word('近四轮核对','Kiểm tra 4 vòng','Last 4 rounds')+'</b>'+
+    btn(word('报名且曾缺席','Đã đăng ký, từng vắng','Returning no-shows')+' · '+count,'setFilter(5)',filter===5)+
+    btn(word('报名与编队不符','Đăng ký khác đội','Lineup mismatch')+' · '+diff,'setFilter(6)',filter===6)+
+    (unknown?btn(word('报名未知','Chưa rõ đăng ký','Unknown sign-ups')+' · '+unknown,'setFilter(7)',filter===7):'')+
+    '<span class=push></span>'+(s.people.some(p=>p.slots?.some(v=>/^[AB][12]$/.test(v)))?btn(word('沿用游戏编队','Dùng đội hình game','Use game lineups'),'useLineups()'):'')+btn(word('补录历史缺席','Bổ sung vắng mặt','Add past no-shows'),'priorForm()')+
+    '</div><p class=muted>'+word('红色仅标记本轮报名且近四轮曾无故缺席的人。请假、到场未上不计入；提醒不追加停赛。橙色 ≠ 表示报名与游戏编队不同。','Màu đỏ chỉ người đã đăng ký và từng vắng không phép trong 4 vòng. Không tính xin nghỉ hoặc có mặt chưa chơi. Không tự phạt thêm. ≠ là khác đội trong game.','Red marks current applicants with a no-show in the last four rounds. Excused and unused players are excluded. No extra suspension. ≠ means the game lineup differs.')+
+    (!s.history.length&&!s.people.some(p=>incidents(p).length)?' <strong>'+word('暂无历史，请恢复备份或补录。','Chưa có lịch sử. Khôi phục hoặc bổ sung.','No history yet. Restore a backup or enter past records.')+'</strong>':'')+
+    '</p></div>'
+}
+function priorForm(){
+  $('dt').textContent=word('补录历史无故缺席','Bổ sung vắng không phép','Record past no-shows')
+  $('help').innerHTML=word('每行一个 UID 或唯一昵称。只影响提醒。已有结算记录以结算为准。','Mỗi dòng một UID hoặc tên duy nhất. Chỉ cảnh báo. Ưu tiên kết quả đã chốt.','One UID or unique name per line. Alerts only. Finalized entries take precedence.')+
+    '<br><select id=ago>'+opts([1,2,3,4].map(n=>word('前 '+n+' 轮',n+' vòng trước',n+' rounds ago')),0)+'</select> <select id=pteam>'+opts(labels,0)+'</select> <select id=paction>'+opts([word('补录','Thêm','Add'),word('撤销补录','Hoàn tác','Undo addition')],0)+'</select>'
+  $('bulk').value='';$('apply').textContent=tr("应用")
+  $('apply').onclick=()=>{
+    const week=s.week-1-Number($('ago').value),team=Number($('pteam').value),remove=$('paction').value==='1',matches=new Set()
+    for(const line of $('bulk').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)){
+      let found=s.people.filter(p=>p.id===line||p.name===line)
+      if(found.length!==1)return alert(tr('找不到或重名：')+line)
+      if(!remove&&s.history.some(h=>h.week===week&&h.games.some(g=>String(g.id)===found[0].id&&g.team===team)))return alert(word('该场已有结算记录：','Đã chốt trận: ','Already finalized: ')+line)
+      matches.add(found[0])
+    }
+    if(!matches.size)return
+    for(const p of matches){
+      p.prior=(p.prior||[]).filter(item=>item.week!==week||item.team!==team)
+      if(!remove)p.prior.push({week,team})
+    }
+    $('dlg').close();render()
+  }
+  $('dlg').showModal()
+}
+function registration(){return ('<div class=card><div class="row space"><h2>' + tr("报名名单") + '</h2><div class=row>')+btn(tr("批量粘贴"),'pasteList()')+btn(tr("全员两场均可"),'regAll(3)')+btn(tr("清空报名"),'regAll(0)')+btn((tr("一键排班") + ' →'),'schedule()',true)+('</div></div>'+audit()+'<div class=bar><input id=search placeholder="' + tr("搜索昵称或 UID") + '" value="')+esc(search)+'" oninput="search=this.value;refreshRows()"><select onchange="filter=+this.value;refreshRows()">'+opts([tr("全部成员"),tr("已报名沙漠"),tr("已报名峡谷"),tr("两场均未报"),tr("停赛待执行"),word('报名且曾缺席','Đã đăng ký, từng vắng','Returning no-shows'),word('编队不符','Khác đội','Lineup mismatch'),word('报名未知','Chưa rõ đăng ký','Unknown sign-ups')],filter)+('</select><small>' + tr("按 THP 降序 · 均可表示同场 A / B 二选一") + '</small></div><div class=scroll><table><thead><tr><th>#</th><th>' + tr("昵称") + ' / UID</th><th>THP</th><th>' + tr("沙漠风暴") + '</th><th>' + tr("峡谷风暴") + '</th><th>' + tr("核心") + '</th><th>' + tr("停赛一次") + '</th><th>' + tr("近四轮出战") + '</th></tr></thead><tbody id=body>')+regRows()+'</tbody></table></div></div>'}
 function refreshRows(){$('body').innerHTML=regRows()}
-function regRows(){return s.people.map((p,i)=>{if(!(p.name+p.id).toLowerCase().includes(search.toLowerCase())||![true,p.reg[0],p.reg[1],!p.reg.some(Boolean),p.ban][filter])return ''
-return '<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'<br><small>'+p.id+'</small></td><td><b>'+fmt(p.thp)+'</b></td>'+p.reg.map((r,f)=>'<td><select onchange="s.people['+i+'].reg['+f+']=+this.value;mark()">'+opts(sign,r)+'</select></td>').join('')+['core','ban'].map(k=>'<td><input type=checkbox '+(p[k]?'checked':'')+' onchange="s.people['+i+'].'+k+'=this.checked;mark()"></td>').join('')+'<td>'+played(p)+'</td></tr>'}).join('')||('<tr><td colspan=8>' + tr("暂无成员。请导入 Excel 或检查筛选条件。") + '</td></tr>')}
+function regRows(){return s.people.map((p,i)=>{if(!(p.name+p.id).toLowerCase().includes(search.toLowerCase())||![true,p.reg[0],p.reg[1],!p.reg.some(Boolean),p.ban,flagged(p),[0,1].some(f=>conflict(p,f)),p.source?.includes('?')][filter])return ''
+return '<tr class="'+(flagged(p)?'risk':'')+'"><td>'+(i+1)+'</td><td>'+esc(p.name)+'<br><small>'+p.id+'</small>'+flag(p,true)+'</td><td><b>'+fmt(p.thp)+'</b></td>'+p.reg.map((r,f)=>'<td><select onchange="s.people['+i+'].reg['+f+']=+this.value;mark()">'+opts(sign,r)+'</select>'+cacheLine(p,f)+'</td>').join('')+['core','ban'].map(k=>'<td><input type=checkbox '+(p[k]?'checked':'')+' onchange="s.people['+i+'].'+k+'=this.checked;mark()"></td>').join('')+'<td>'+played(p)+'</td></tr>'}).join('')||('<tr><td colspan=8>' + tr("暂无成员。请导入 Excel 或检查筛选条件。") + '</td></tr>')}
 function mark(){let y=document.querySelector('.scroll').scrollTop;dirty();document.querySelector('.scroll').scrollTop=y}
 function regAll(r){if(confirm(tr("将全部成员两场报名改为「")+sign[r]+tr("」？"))){s.people.forEach(p=>p.reg=[r,r]);dirty()}}
 function pasteList(){$('dt').textContent=tr("批量设置报名");$('help').innerHTML=(tr("每行一个昵称或 UID。仅修改列出的成员，重名请用 UID。") + '<br><select id=field>')+opts([tr("沙漠"),tr("峡谷"),tr("核心成员")],0)+'</select> <select id=choice>'+opts(sign,1)+'</select>'
@@ -287,7 +383,7 @@ s.plans={};s.stage=[0,0,0,0];s.teams=teams;s.paused=[...paused];s.att=[{},{},{},
 if(!silent){page=1;q=spot=0;render()}}
 function tabs(){return labels.map((x,i)=>btn(x,'q='+i+';spot=0;render()',q===i)).join('')}
 function teams(){let ids=s.teams[q];return ('<div class="row space"><h2>' + tr("双战场联合排班") + '</h2><div class=row><select onchange="s.mode=+this.value;dirty()"><option value=20 ')+(s.mode===20?'selected':'')+('>' + tr("前 20 优先正选") + '</option><option value=10 ')+(s.mode===10?'selected':'')+('>' + tr("10 核心优先 + 10 轮换") + '</option></select>')+btn(tr("一键排班"),'schedule()',true)+('</div></div><p class=muted>' + tr("每队 20 正选、10 候补。优先错开两场候补，再看上轮到场未上、报名落选、出战次数与 THP。核心不足按 THP 补齐。") + '</p><div class=summary>')+s.teams.map((a,i)=>'<button class="card '+(i===q?'on':'')+'" onclick="q='+i+';spot=0;render()">'+labels[i]+'　<span class=stat>'+a.length+('</span> / 30<br>' + tr("正选") + ' ')+Math.min(20,a.length)+('　' + tr("候补") + ' ')+Math.max(0,a.length-20)+'</button>').join('')+('</div><div class="row space"><div>' + tr("本轮覆盖 ") + '<b>')+new Set(s.teams.flat()).size+('</b>' + tr(" 人　执行停赛 "))+(s.paused||[]).map(id=>esc(person(id).name)).join(tr("、"))+'</div>'+btn(tr("复制四队名单"),'copyPlan(true)')+btn(tr("前往地图 →"),'page=2;render()',true)+'</div><div class="bar"><h2>'+labels[q]+('</h2><small>' + tr("正选 THP 合计 "))+fmt(ids.slice(0,20).reduce((a,id)=>a+person(id).thp,0))+'</small></div>'+table(false)}
-function table(att){return ('<div class="card scroll"><table><thead><tr><th>' + tr("席位") + '</th><th>' + tr("昵称") + '</th><th>THP</th><th>' + tr("目标") + '</th><th>')+(att?tr("出勤"):tr("调整顺序"))+'</th></tr></thead><tbody>'+s.teams[q].map((id,i)=>'<tr><td>'+roles[+(i>=20)]+' '+(i<20?i+1:i-19)+'</td><td>'+esc(person(id).name)+'</td><td>'+fmt(person(id).thp)+'</td><td>'+destination(q,id)+'</td><td>'+(att?'<select onchange="s.att[q][s.teams[q]['+i+']]=+this.value;save()">'+opts(states,s.att[q][id]||0)+'</select>':(i?btn('↑','move('+i+',-1)'):'')+(i<s.teams[q].length-1?btn('↓','move('+i+',1)'):''))+'</td></tr>').join('')+'</tbody></table></div>'}
+function table(att){return ('<div class="card scroll"><table><thead><tr><th>' + tr("席位") + '</th><th>' + tr("昵称") + '</th><th>THP</th><th>' + tr("目标") + '</th><th>')+(att?tr("出勤"):tr("调整顺序"))+'</th></tr></thead><tbody>'+s.teams[q].map((id,i)=>'<tr class="'+(flagged(person(id))?'risk':'')+'"><td>'+roles[+(i>=20)]+' '+(i<20?i+1:i-19)+'</td><td>'+esc(person(id).name)+flag(person(id))+'</td><td>'+fmt(person(id).thp)+'</td><td>'+destination(q,id)+'</td><td>'+(att?'<select onchange="s.att[q][s.teams[q]['+i+']]=+this.value;save()">'+opts(states,s.att[q][id]||0)+'</select>':(i?btn('↑','move('+i+',-1)'):'')+(i<s.teams[q].length-1?btn('↓','move('+i+',1)'):''))+'</td></tr>').join('')+'</tbody></table></div>'}
 function move(i,d){let a=s.teams[q];[a[i],a[i+d]]=[a[i+d],a[i]];render()}
 function attendance(){return ('<div class="row space"><h2>' + tr("第 "))+s.week+(tr(" 轮出勤") + '</h2>')+btn(tr("结算两个战场"),'settle()',true)+('</div><p class=muted>' + tr("默认正常出战，请逐队核对。无故缺席会跳过下一次可入选的场次，未入选不消耗停赛。") + '</p><div class=bar>')+tabs()+'</div>'+table(true)+('<h3 class=bar>' + tr("近四轮记录") + '</h3>')+s.history.map(h=>('<details class=card><summary>' + tr("第 "))+h.week+tr(" 轮 · 实际出战 ")+h.games.filter(g=>g.state===0).length+(tr(" 人次") + '</summary>')+h.games.map(g=>labels[g.team]+' · '+esc(g.name)+' · '+states[g.state]).join('<br>')+'</details>').join('')}
 function settle(){if(s.dirty||!s.teams.flat().length)return alert(tr("请先完成排班"))
@@ -295,7 +391,7 @@ if(!confirm(tr("确认已核对全部出勤？将保存本轮记录并清空报�
 let games=s.teams.flatMap((a,i)=>a.map(id=>({id,team:i,name:person(id).name,state:s.att[i][id]||0})))
 s.history.unshift({week:s.week,games,signed:[0,1].map(f=>s.people.filter(p=>p.reg[f]).map(p=>p.id))})
 s.history=s.history.slice(0,4)
-for(let p of s.people){p.ban=(p.ban&&!s.paused.includes(p.id))||games.some(g=>g.id===p.id&&g.state===2);p.reg=[0,0]}
+for(let p of s.people){p.ban=(p.ban&&!s.paused.includes(p.id))||games.some(g=>g.id===p.id&&g.state===2);p.reg=[0,0];delete p.source;delete p.slots;p.prior=(p.prior||[]).filter(item=>s.week+1-item.week<=4)}
 s={...fresh(),people:s.people,history:s.history,week:s.week+1,mode:s.mode};page=0;render()}
 // Point positions in percent. Phase numbers refer to opening order.
 const icons=['M4 4H20V10H4ZM4 14H20V20H4ZM7 7H9M7 17H9','M9 3H15V9H21V15H15V21H9V15H3V9H9Z','M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6ZM8 12L11 15L16 9','M3 21V8L12 3L21 8V21ZM7 21V11H17V21M7 15H17','M13 2L4 14H11L10 22L20 9H13Z','M8 3H16M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3M8 14H16']
@@ -309,7 +405,7 @@ return '<svg class="terrain" viewBox="0 0 960 700" preserveAspectRatio="none"><d
 function mapPage(){const rec=recommend(q);let f=+(q>=2),ids=s.teams[q],post=s.posts[q],a=points(q),here=ids.filter(id=>post[id]===spot)
 return '<div class="row space"><div class=row>'+tabs()+'</div><div class=row>'+btn(word('应用推荐','Áp dụng đề xuất','Apply recommendation'),'auto(false)',true)+btn(tr("清空本队部署"),'clearMap()')+btn(tr("复制部署"),'copyPlan(false)',true)+'</div></div><div class=bar><h2>'+[tr("沙漠风暴"),tr("峡谷风暴")][f]+'　'+labels[q].slice(-1)+(tr(" 队") + '</h2><small>' + tr("战术示意 · "))+ids.filter(id=>post[id]!=null).length+' / '+ids.length+(tr(" 已分配") + '</small><span class=push>' + tr("全队 THP　") + '<b>')+million(ids.reduce((n,id)=>n+person(id).thp,0))+'</b></span></div>'+briefing(rec)+'<div class=layout><section class="card mapwrap"><div class="map '+(f?'canyon':'')+'">'+terrain(f)+(f?'<span class=cap style="left:50%;top:1%">RULEBRINGERS</span><span class=cap style="left:25%;bottom:1%">DAWNBREAKERS A</span><span class=cap style="left:75%;bottom:1%">DAWNBREAKERS B</span>':'')+
 a.map(([name,x,y,t,k],i)=>{let group=ids.filter(id=>post[id]===i),names=group.map(id=>person(id).name)
-return '<button class="site '+(spot===i?'active':'')+'" style="left:'+x+'%;top:'+y+'%;--tone:'+colors[t]+'" onclick="spot='+i+';render()" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="event.preventDefault();assign(event.dataTransfer.getData(\'text/plain\'),'+i+')" title="'+esc(names.join(tr("、")))+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+icons[k]+'"/></svg>'+name+'<span>'+esc(names.slice(0,2).join(' · ')||tr("待部署"))+'</span><em>'+phase[f][t]+'　'+group.length+(tr(" 人") + '</em></button>')}).join('')+'</div><div class=legend>'+phase[f].map((x,i)=>'<span style="color:'+colors[i]+'">● '+x+(tr("开放") + '</span>')).join('')+('<span>' + tr("虚线仅示意相邻据点") + '</span></div></section><aside class=card><div class="row space"><h2>')+a[spot][0]+'</h2><b>'+here.length+(tr(" 人") + '</b></div><small>')+phase[f][a[spot][3]]+(tr("开放") + '　THP ')+fmt(here.reduce((n,id)=>n+person(id).thp,0))+'</small><p style="margin:10px 0">'+esc(here.map(id=>person(id).name).join(tr("、"))||tr("暂无驻守成员"))+('</p><p class=muted>' + tr("先选据点，再点成员分配或撤回。也可将成员拖到据点。每人一个目标。") + '</p><div class=roster>')+ (ids.length?ids.map((id,i)=>'<button draggable=true ondragstart="event.dataTransfer.setData(\'text/plain\',this.dataset.uid)" data-uid="'+id+'" onclick="togglePost(this.dataset.uid)" class="person '+(post[id]===spot?'assigned':'')+'"><i>'+(i<20?tr("正"):tr("候"))+(i<20?i+1:i-19)+'</i><span>'+esc(person(id).name)+'<br><small>'+destination(q,id)+'</small></span><b title="'+fmt(person(id).thp)+'">'+million(person(id).thp)+'</b></button>').join(''):'<div class=empty>'+(s.people.length?(tr("当前队伍暂无入选成员。") + '<br>')+btn(tr("查看报名"),'page=0;render()'):(tr("导入工具生成的 Excel，设置各场报名后即可排班。") + '<br>')+btn(tr("试用 100 人示例"),'demo()',true))+'</div>')+'</div></aside></div>'}
+return '<button class="site '+(spot===i?'active':'')+'" style="left:'+x+'%;top:'+y+'%;--tone:'+colors[t]+'" onclick="spot='+i+';render()" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="event.preventDefault();assign(event.dataTransfer.getData(\'text/plain\'),'+i+')" title="'+esc(names.join(tr("、")))+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+icons[k]+'"/></svg>'+name+'<span>'+esc(names.slice(0,2).join(' · ')||tr("待部署"))+'</span><em>'+phase[f][t]+'　'+group.length+(tr(" 人") + '</em></button>')}).join('')+'</div><div class=legend>'+phase[f].map((x,i)=>'<span style="color:'+colors[i]+'">● '+x+(tr("开放") + '</span>')).join('')+('<span>' + tr("虚线仅示意相邻据点") + '</span></div></section><aside class=card><div class="row space"><h2>')+a[spot][0]+'</h2><b>'+here.length+(tr(" 人") + '</b></div><small>')+phase[f][a[spot][3]]+(tr("开放") + '　THP ')+fmt(here.reduce((n,id)=>n+person(id).thp,0))+'</small><p style="margin:10px 0">'+esc(here.map(id=>person(id).name).join(tr("、"))||tr("暂无驻守成员"))+('</p><p class=muted>' + tr("先选据点，再点成员分配或撤回。也可将成员拖到据点。每人一个目标。") + '</p><div class=roster>')+ (ids.length?ids.map((id,i)=>'<button draggable=true ondragstart="event.dataTransfer.setData(\'text/plain\',this.dataset.uid)" data-uid="'+id+'" onclick="togglePost(this.dataset.uid)" class="person '+(flagged(person(id))?'risk ':'')+(post[id]===spot?'assigned':'')+'"><i>'+(i<20?tr("正"):tr("候"))+(i<20?i+1:i-19)+'</i><span>'+esc(person(id).name)+flag(person(id))+'<br><small>'+destination(q,id)+'</small></span><b title="'+fmt(person(id).thp)+'">'+million(person(id).thp)+'</b></button>').join(''):'<div class=empty>'+(s.people.length?(tr("当前队伍暂无入选成员。") + '<br>')+btn(tr("查看报名"),'page=0;render()'):(tr("导入工具生成的 Excel，设置各场报名后即可排班。") + '<br>')+btn(tr("试用 100 人示例"),'demo()',true))+'</div>')+'</div></aside></div>'}
 function assign(id,i){if(s.teams[q].includes(id)){s.posts[q][id]=i;spot=i;render()}}
 function togglePost(id){if(s.posts[q][id]===spot){delete s.posts[q][id];render()}else assign(id,spot)}
 function clearMap(){if(confirm(tr("清空当前队伍的据点安排？"))){s.posts[q]={};render()}}
@@ -438,7 +534,10 @@ function check(x){
 let ok=b=>{if(!b)throw Error(tr("备份内容不完整或格式不兼容"))},num=Number.isSafeInteger
 ok(x.version===2&&num(x.week)&&[10,20].includes(x.mode)&&x.people.length<=500)
 let ids=new Set()
-for(let p of x.people){ok(typeof p.id==='string'&&/^(?:D\d+|\d{10,20})$/.test(p.id)&&!ids.has(p.id)&&typeof p.name==='string'&&num(p.thp)&&p.reg.length===2&&p.reg.every(r=>[0,1,2,3].includes(r)));ids.add(p.id)}
+for(let p of x.people){ok(typeof p.id==='string'&&/^(?:D\d+|\d{10,20})$/.test(p.id)&&!ids.has(p.id)&&typeof p.name==='string'&&num(p.thp)&&p.reg.length===2&&p.reg.every(r=>[0,1,2,3].includes(r)));if(p.source)ok(Array.isArray(p.source)&&p.source.length===2&&p.source.every(v=>['?','-','A','B','AB'].includes(v)))
+if(p.slots)ok(Array.isArray(p.slots)&&p.slots.length===2&&p.slots.every(v=>typeof v==='string'&&/^(?:[AB][12]|-|\?)$/.test(v)))
+if(p.prior)ok(Array.isArray(p.prior)&&p.prior.length<=16&&p.prior.every(t=>num(t.week)&&num(t.team)&&labels[t.team]))
+ids.add(p.id)}
 ok(x.teams.length===4&&x.att.length===4&&x.posts.length===4&&x.history.length<=4)
 x.teams.forEach((a,i)=>{ok(a.length<=30&&a.every(id=>ids.has(id))&&new Set(a).size===a.length&&a.every(id=>!x.teams[i^1].includes(id)))
 for(let [id,k] of Object.entries(x.posts[i]))ok(a.includes(id)&&num(k)&&!!points(i)[k])
