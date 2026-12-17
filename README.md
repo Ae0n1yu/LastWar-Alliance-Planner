@@ -2,6 +2,12 @@
 
 ## 同盟作战室 · 离线排班与地图
 
+右上角可切换 **中文 / Tiếng Việt / English**。浏览器会记住语言。地图、出勤和复制的名单会随语言切换，成员昵称、UID 和排班不会改变。更新前请先备份，覆盖原位置的 HTML 后用同一个浏览器打开。
+
+**Tiếng Việt** — Mở LW_R4.html trong Edge hoặc Chrome, chọn Tiếng Việt ở góc trên bên phải rồi nhấn **Nhập Excel**. Tên người chơi được giữ nguyên.
+
+**English** — Open LW_R4.html in Edge or Chrome, select English at the top right and click **Import Excel**. Player names stay unchanged.
+
 下载仓库 ZIP 并解压，用新版 Edge 或 Chrome 打开 [LW_R4.html](./LW_R4.html)。无需服务器或联网。先点「试用 100 人」可在独立示例中演练，退出示例会回到正式数据。
 
 1. 运行下方导出工具，点击页面右上角「导入 Excel」，选择 exports 下生成的原始 .xlsx。按文本保留 UID，同一 UID 取最高 THP。不要用 Excel 把 UID 转成数字。未缓存的 THP 显示为「未缓存」，排序按 0 处理。
