@@ -151,10 +151,10 @@ class LastWarTHP {
             }
         }
         // Only accept a roster containing the configured account, never a union of unrelated lists.
-        if(accounts.Count!=1)throw new Exception("无法唯一识别当前角色。请重启游戏，只登录一个角色，打开同盟成员页后再试。");
+        if(accounts.Count!=1)throw new NotReady("等待识别当前角色，请完成登录并打开同盟成员页。若一直无法识别，请重启游戏后只登录一个角色。");
         var current=accounts.Single().Split('|');
         string anchor=current[0], alliance=current[1];
-        if(String.IsNullOrEmpty(alliance))throw new Exception("未识别到当前角色的同盟，请确认已加入同盟并完成加载。");
+        if(String.IsNullOrEmpty(alliance))throw new NotReady("未识别到当前角色的同盟，请确认已加入同盟并完成加载。");
         var best=new Dictionary<string,Member>();
         foreach(long a in tables){
             var z=Read(a,32);
@@ -190,7 +190,7 @@ class LastWarTHP {
                 Console.WriteLine("成员页集合未加载，已用两个活动中一致的 UID 集合与成员记录交叉匹配。请核对人数。");
             }
         }
-        if(best.Count<2)throw new Exception("未找到包含当前角色的同盟名单。请打开同盟成员列表，等待加载后再试。");
+        if(best.Count<2)throw new NotReady("未找到包含当前角色的同盟名单。请打开同盟成员列表，等待加载后再试。");
         Console.WriteLine("已识别角色 {0}  |  同盟 {1}",best[anchor].name,labels.ContainsKey(alliance)?labels[alliance]:"名称未缓存");
         JoinEntries(best,0);JoinEntries(best,1);
         foreach(var x in best.Values)if(powers.ContainsKey(x.uid))x.values=powers[x.uid];
@@ -228,28 +228,91 @@ class LastWarTHP {
             Put(zip,"xl/worksheets/sheet1.xml",xml+"</sheetData><autoFilter ref='A1:K"+i+"'/></worksheet>");
         }
     }
-    static int Main(string[] args){
-        int code=0;
+    sealed class NotReady : Exception {
+        public NotReady(string message):base(message){}
+    }
+    static List<Member> ReadSnapshot(){
+        // One independent snapshot per attempt, even when the process has restarted.
+        accounts.Clear(); affiliations.Clear(); labels.Clear(); members.Clear();
+        entries.Clear(); candidates.Clear(); powers.Clear(); keys.Clear(); tables.Clear();
+        var games=Process.GetProcessesByName("LastWar");
         try{
-            var games=Process.GetProcessesByName("LastWar");
-            if(games.Length!=1)throw new Exception("请只打开一个 LastWar 客户端，并进入同盟成员列表。");
-            Console.WriteLine("正在只读检查 LastWar，请保持成员列表打开…");
+            if(games.Length==0)throw new NotReady("等待 LastWar 启动，请登录游戏。");
+            if(games.Length!=1)throw new NotReady("检测到多开，请只保留一个客户端。");
             handle=OpenProcess(0x410,false,games[0].Id);
-            if(handle==IntPtr.Zero)throw new Exception("无法读取 LastWar，请确认客户端允许读取。系统错误 "+Marshal.GetLastWin32Error());
-            List<Member> rows;
-            try{rows=Scan();}finally{CloseHandle(handle);}
-            var dir=Directory.CreateDirectory(Path.Combine(root,"exports"));
-            string path=Path.Combine(dir.FullName,"THP_"+DateTime.Now.ToString("yyyyMMdd_HHmmss_fff")+".xlsx");
-            using(var buffer=new MemoryStream()){
-                Export(rows,buffer);buffer.Position=0;
-                using(var f=new FileStream(path,FileMode.CreateNew,FileAccess.Write))buffer.CopyTo(f);
+            if(handle==IntPtr.Zero)throw new NotReady("暂时无法读取 LastWar，系统错误 "+Marshal.GetLastWin32Error());
+            try{
+                var rows=Scan();
+                if(games[0].HasExited)throw new NotReady("游戏已退出，等待重新启动。");
+                return rows;
+            }finally{CloseHandle(handle);handle=IntPtr.Zero;}
+        }finally{foreach(var game in games)game.Dispose();}
+    }
+    static bool Complete(List<Member> rows){
+        int missing=rows.Count(x=>x.Max<=0);
+        int desert=rows.Count(x=>x.signup[0]=="?"||x.slot[0]=="?");
+        int canyon=rows.Count(x=>x.signup[1]=="?"||x.slot[1]=="?");
+        Console.WriteLine("名单 {0} 人，待补齐：THP {1} 人，沙漠 {2} 人，峡谷 {3} 人。",rows.Count,missing,desert,canyon);
+        return rows.Count>=2&&rows.Select(x=>x.uid).Distinct().Count()==rows.Count&&missing+desert+canyon==0;
+    }
+    static void Save(List<Member> rows){
+        var dir=Directory.CreateDirectory(Path.Combine(root,"exports"));
+        string path=Path.Combine(dir.FullName,"THP_"+DateTime.Now.ToString("yyyyMMdd_HHmmss_fff")+".xlsx");
+        using(var buffer=new MemoryStream()){
+            Export(rows,buffer);buffer.Position=0;
+            using(var f=new FileStream(path,FileMode.CreateNew,FileAccess.Write))buffer.CopyTo(f);
+        }
+        Console.WriteLine("已停止轮询。导出文件：{0}",path);
+    }
+    static int Poll(int interval,int timeout,bool once,Func<List<Member>> read,Action<List<Member>> save){
+        var clock=Stopwatch.StartNew();
+        long period=interval*1000L,limit=timeout==0?long.MaxValue:timeout*1000L;
+        int attempt=0;
+        while(clock.ElapsedMilliseconds<limit){
+            Console.WriteLine("[{0:HH:mm:ss}] 第 {1} 次检查",DateTime.Now,++attempt);
+            try{
+                var rows=read();
+                bool ready=Complete(rows);
+                if(ready||once){
+                    if(!ready)Console.WriteLine("单次模式：仍有未知数据，导出当前快照。");
+                    save(rows);
+                    return ready?0:2;
+                }
+            }catch(NotReady e){
+                Console.WriteLine(e.Message);
+                if(once)return 1;
             }
-            int missing=rows.Count(x=>x.Max==0);
-            Console.WriteLine("名单 {0} 人，已匹配 {1} 人，未缓存 {2} 人。请与游戏人数核对。",rows.Count,rows.Count-missing,missing);
-            Console.WriteLine(path);
-            if(missing>0)code=2;
-        }catch(Exception e){Console.Error.WriteLine("导出失败："+e.Message);code=1;}
-        if(!args.Contains("--no-pause")&&!Console.IsInputRedirected){Console.WriteLine("按回车退出");Console.ReadLine();}
+            // Anchor ticks to launch time. Skip missed ticks instead of running overlapping scans.
+            long now=clock.ElapsedMilliseconds;
+            long next=Math.Min(limit,(now/period+1)*period);
+            if(now>=limit)break;
+            Console.WriteLine("等待 {0} 秒。请依次打开沙漠、峡谷报名页，最后停在同盟成员页。",(next-now+999)/1000);
+            while(clock.ElapsedMilliseconds<next){
+                long delay=next-clock.ElapsedMilliseconds;
+                if(delay>0)System.Threading.Thread.Sleep((int)Math.Min(delay,1000));
+            }
+        }
+        Console.Error.WriteLine("等待超时，未生成不完整文件。如需导出当前数据，请使用 --once。");
+        return 3;
+    }
+    static int Main(string[] args){
+        int code=1;
+        try{
+            int interval=10,timeout=900;
+            bool once=false;
+            for(int i=0;i<args.Length;i++){
+                string arg=args[i];
+                if(arg=="--no-pause")continue;
+                if(arg=="--once"){once=true;continue;}
+                int v;
+                if((arg!="--interval"&&arg!="--timeout")||++i>=args.Length||!int.TryParse(args[i],out v)||v<0||
+                   (arg=="--interval"&&(v<5||v>3600)))throw new ArgumentException("参数：--interval 5至3600秒，--timeout 非负秒数，--once，--no-pause");
+                if(arg=="--interval")interval=v;else timeout=v;
+            }
+            if(!once)Console.WriteLine("每 {0} 秒只读检查一次，{1}。数据齐全自动导出，Ctrl+C 可取消。",interval,timeout==0?"不限时":"最长等待 "+timeout+" 秒");
+            code=Poll(interval,timeout,once,ReadSnapshot,Save);
+        }catch(Exception e){Console.Error.WriteLine("导出失败："+e.Message);}
+        if(!args.Contains("--no-pause")&&!Console.IsInputRedirected){Console.WriteLine("按回车关闭窗口");Console.ReadLine();}
         return code;
     }
 }
